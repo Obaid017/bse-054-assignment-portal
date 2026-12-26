@@ -1,0 +1,24 @@
+services:
+  portal:
+    build: .
+    image: assignment-portal:latest
+    ports:
+      - "5000:5000"
+    environment:
+      DATA_DIR: /data
+      PORT: "5000"
+    volumes:
+      - portal-data:/data
+
+  tests:
+    build: .
+    image: assignment-portal:latest
+    command: ["pytest", "-v", "--junitxml=/results/compose-junit.xml"]
+    volumes:
+      - ./test-results:/results
+    profiles:
+      - test
+
+volumes:
+  portal-data:
+    name: fa23-bse-054-portal-data

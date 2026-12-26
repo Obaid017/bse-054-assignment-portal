@@ -1,74 +1,96 @@
 import json
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Flask, redirect, render_template, request, url_for
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 
-REQUIRED_FIELDS = {
-    "name": "Name",
-    "reg_no": "Registration number",
-    "title": "Assignment title",
-    "url": "Submission URL",
-}
+BASE_DIR = Path(__file__).resolve().parent
+DEFAULT_DATA_DIR = BASE_DIR / "data"
 
 
-def is_valid_url(value):
-    """A valid submission URL must be http(s) and contain a real host name."""
-    
+def is_valid_url(url: str) -> bool:
+    """Return True if url is an http(s) URL with a non-empty host."""
     try:
-        parsed = urlparse(value)
+        parsed = urlparse(url)
     except ValueError:
         return False
-    return (
-        parsed.scheme in ("http", "https")
-        and bool(parsed.netloc)
-        and "." in (parsed.hostname or "")
-    )
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
-def create_app(data_file=None):
+def load_submissions(data_file: Path) -> list[dict]:
+    if not data_file.exists():
+        return []
+    return json.loads(data_file.read_text(encoding="utf-8"))
+
+
+def save_submissions(data_file: Path, submissions: list[dict]) -> None:
+    data_file.parent.mkdir(parents=True, exist_ok=True)
+    data_file.write_text(json.dumps(submissions, indent=2), encoding="utf-8")
+
+
+def create_app(data_file: Path | str | None = None) -> Flask:
     app = Flask(__name__)
-    app.config["DATA_FILE"] = data_file or os.environ.get("DATA_FILE", "submissions.json")
-
-    def load_submissions():
-        path = app.config["DATA_FILE"]
-        if not os.path.exists(path):
-            return []
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-
-    def save_submissions(items):
-        with open(app.config["DATA_FILE"], "w", encoding="utf-8") as f:
-            json.dump(items, f, indent=2)
+    if data_file is not None:
+        storage = Path(data_file)
+    else:
+        data_dir = Path(os.environ.get("DATA_DIR", DEFAULT_DATA_DIR))
+        storage = data_dir / "submissions.json"
 
     @app.route("/", methods=["GET"])
     def index():
-        return render_template("index.html", submissions=load_submissions(), errors=[], form={})
+        return render_template(
+            "index.html",
+            submissions=load_submissions(storage),
+            errors=[],
+            form={"name": "", "reg_no": "", "title": "", "url": ""},
+        )
 
     @app.route("/submit", methods=["POST"])
     def submit():
-        form = {key: request.form.get(key, "").strip() for key in REQUIRED_FIELDS}
-
-        errors = [
-            f"{label} is required."
-            for key, label in REQUIRED_FIELDS.items()
-            if not form[key]
-        ]
-        if form["url"] and not is_valid_url(form["url"]):
-            errors.append("Submission URL is invalid. It must start with http:// or https://")
+        form = {
+            "name": request.form.get("name", "").strip(),
+            "reg_no": request.form.get("reg_no", "").strip(),
+            "title": request.form.get("title", "").strip(),
+            "url": request.form.get("url", "").strip(),
+        }
+        errors = []
+        if not form["name"]:
+            errors.append("Name is required.")
+        if not form["reg_no"]:
+            errors.append("Registration number is required.")
+        if not form["title"]:
+            errors.append("Assignment title is required.")
+        if not form["url"]:
+            errors.append("Submission URL is required.")
+        elif not is_valid_url(form["url"]):
+            errors.append("Submission URL is invalid.")
 
         if errors:
             return (
-                render_template("index.html", submissions=load_submissions(), errors=errors, form=form),
+                render_template(
+                    "index.html",
+                    submissions=load_submissions(storage),
+                    errors=errors,
+                    form=form,
+                ),
                 400,
             )
 
-        form["submitted_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        items = load_submissions()
-        items.append(form)
-        save_submissions(items)
-        return redirect(url_for("index"), code=303)
+        submissions = load_submissions(storage)
+        submissions.append(
+            {
+                **form,
+                "submitted_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        save_submissions(storage, submissions)
+        return redirect(url_for("index"))
+
+    @app.route("/health", methods=["GET"])
+    def health():
+        return jsonify({"status": "ok"}), 200
 
     return app
 
@@ -76,4 +98,5 @@ def create_app(data_file=None):
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(port=5000, debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)

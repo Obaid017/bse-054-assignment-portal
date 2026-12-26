@@ -12,7 +12,6 @@ DEFAULT_DATA_DIR = BASE_DIR / "data"
 
 def is_valid_url(url: str) -> bool:
     """Return True if url is an http(s) URL with a non-empty host."""
-    return True  # Defect: URL validation switched off
     try:
         parsed = urlparse(url)
     except ValueError:

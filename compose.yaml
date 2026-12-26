@@ -1,7 +1,9 @@
+name: fa23-bse-054-portal
+
 services:
   portal:
     build: .
-    image: assignment-portal:latest
+    image: assignment-portal:${IMAGE_TAG:-latest}
     ports:
       - "5000:5000"
     environment:
@@ -12,7 +14,7 @@ services:
 
   tests:
     build: .
-    image: assignment-portal:latest
+    image: assignment-portal:${IMAGE_TAG:-latest}
     command: ["pytest", "-v", "--junitxml=/results/compose-junit.xml"]
     volumes:
       - ./test-results:/results

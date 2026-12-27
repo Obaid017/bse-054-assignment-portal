@@ -11,6 +11,18 @@ services:
       PORT: "5000"
     volumes:
       - portal-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import json, os, sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '5000') + '/health', timeout=2); sys.exit(0 if r.status == 200 and json.load(r).get('status') == 'ok' else 1)",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
 
   tests:
     build: .
@@ -18,6 +30,8 @@ services:
     command: ["pytest", "-v", "--junitxml=/results/compose-junit.xml"]
     volumes:
       - ./test-results:/results
+    healthcheck:
+      disable: true
     profiles:
       - test
 

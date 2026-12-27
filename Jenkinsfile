@@ -87,7 +87,16 @@ pipeline {
 
         stage('Deploy') {
             steps {
-                sh 'docker compose up -d --no-build portal'
+                sh '''
+                    set -e
+                    docker compose up -d --no-build --wait --wait-timeout 60 portal
+                    CONTAINER_ID=$(docker compose ps -q portal)
+                    STATUS=$(docker inspect --format='{{.State.Health.Status}}' "${CONTAINER_ID}")
+                    echo "Portal container health status: ${STATUS}"
+                    test "${STATUS}" = "healthy"
+                    docker compose exec -T portal python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2).read().decode())"
+                    docker compose ps
+                '''
             }
         }
     }

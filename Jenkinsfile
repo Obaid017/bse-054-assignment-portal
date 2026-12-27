@@ -2,11 +2,13 @@ pipeline {
     agent {
         label 'fa23-bse-054-linux'
     }
+
     environment {
         IMAGE_NAME = 'assignment-portal'
         DOCKER_TEST_CONTAINER = "portal-docker-test-${env.BUILD_NUMBER}"
         COMPOSE_TEST_CONTAINER = "portal-compose-test-${env.BUILD_NUMBER}"
     }
+
     stages {
         stage('Checkout') {
             steps {
@@ -18,12 +20,14 @@ pipeline {
                 sh 'rm -rf test-results && mkdir -p test-results'
             }
         }
+
         stage('Docker Check') {
             steps {
                 sh 'docker version'
                 sh 'docker compose version'
             }
         }
+
         stage('Build') {
             steps {
                 sh 'docker build -t "${IMAGE_NAME}:${IMAGE_TAG}" .'
@@ -58,6 +62,26 @@ pipeline {
                     docker rm -f "${COMPOSE_TEST_CONTAINER}" >/dev/null 2>&1 || true
                     exit $TEST_EXIT
                 '''
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                        set -e
+                        trap 'docker logout >/dev/null 2>&1 || true' EXIT
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "${DOCKER_USER}/${IMAGE_NAME}:${IMAGE_TAG}"
+                        docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "${DOCKER_USER}/${IMAGE_NAME}:latest"
+                        docker push "${DOCKER_USER}/${IMAGE_NAME}:${IMAGE_TAG}"
+                        docker push "${DOCKER_USER}/${IMAGE_NAME}:latest"
+                    '''
+                }
             }
         }
 
